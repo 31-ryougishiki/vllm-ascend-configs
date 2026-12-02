@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+if [[ $# != 3 || ! $1 =~ ^[01]$ ]]; then
+    echo "用法：bash $0 <节点编号 0|1> <API 端口> <另一台 Prefill 的通信 IPv4>" >&2
+    exit 2
+fi
+node_rank=$1
+api_port=$2
+route_target=$3
+source "$(dirname "${BASH_SOURCE[0]}")/../common_env.sh"
+export HCCL_BUFFSIZE=1200
+export VLLM_ASCEND_ENABLE_FLASHCOMM1=1
+export VLLM_ASCEND_ENABLE_PREFETCH_MLP=1
+export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export VLLM_PP_LAYER_PARTITION="42,36"
+
+master_addr=$local_ip
+node_args=()
+if [[ $node_rank == 1 ]]; then
+    master_addr=$route_target
+    node_args+=(--headless)
+fi
+
+exec vllm serve /mnt/share/w00936111/weights/GLM-5.3-0day-W8A8-MXFP8-A5 \
+    --host 0.0.0.0 \
+    --port "$api_port" \
+    --tensor-parallel-size 1 \
+    --prefill-context-parallel-size 8 \
+    --enable-chunked-prefill \
+    --pipeline-parallel-size 2 \
+    --distributed-executor-backend mp \
+    --master-addr "$master_addr" \
+    --master-port 7060 \
+    --nnodes 2 \
+    --node-rank "$node_rank" \
+    "${node_args[@]}" \
+    --max_model_len 135000 \
+    --max-num-batched-tokens 16384 \
+    --served-model-name glm \
+    --gpu-memory-utilization 0.9 \
+    --enable-expert-parallel \
+    --enable-eplb \
+    --eplb-config.communicator hixl \
+    --eplb-config.window_size 200 \
+    --eplb-config.step_interval 400 \
+    --eplb-config.num_redundant_experts 8 \
+    --max-num-seqs 500 \
+    --trust-remote-code \
+    --enforce-eager \
+    --quantization ascend \
+    --enable-auto-tool-choice \
+    --tool-call-parser glm47 \
+    --reasoning-parser glm45 \
+    --async-scheduling \
+    --enable-prefix-caching \
+    --speculative-config '{"num_speculative_tokens": 1, "method": "deepseek_mtp", "enforce_eager": true}' \
+    --profiler-config '{"profiler": "torch", "torch_profiler_dir": "/home/d00843668/profiling_no_pooling", "torch_profiler_with_stack": false}' \
+    --kv-transfer-config '{
+  "kv_connector": "MooncakeConnectorV2",
+  "kv_role": "kv_producer",
+  "kv_port": "30000",
+  "engine_id": "0",
+  "kv_connector_extra_config": {
+    "use_ascend_direct": true,
+    "prefill": {
+      "dp_size": 1,
+      "tp_size": 1,
+      "pp_size": 2,
+      "pp_layer_partition": "42,36",
+      "pcp_size": 8
+    },
+    "decode": {
+      "dp_size": 16,
+      "tp_size": 1
+    }
+  }
+}' \
+    --kv-cache-dtype fp8 \
+    --attention_config.indexer_kv_dtype fp8 \
+    --additional_config '{
+  "enable_cpu_binding": "True",
+  "multistream_overlap_shared_expert": "True",
+  "recompute_scheduler_enable": "True",
+  "enable_flashcomm1": true,
+  "enable_fused_mc2": 2
+}'
