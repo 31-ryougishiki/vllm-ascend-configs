@@ -41,11 +41,12 @@ vllm serve /mnt/share/w00936111/weights/GLM-5.3-0day-W8A8C8-MXFP8-A5 \
     --nnodes 2 \
     --node-rank 0 \
     --max_model_len 135000 \
-    --max-num-batched-tokens 8192 \
+    --max-num-batched-tokens 16384 \
     --served-model-name glm \
     --gpu-memory-utilization 0.9 \
     --max-num-seqs 500 \
     --trust-remote-code \
+    --enforce-eager \
     --quantization ascend \
     --enable-auto-tool-choice \
     --tool-call-parser glm47 \
