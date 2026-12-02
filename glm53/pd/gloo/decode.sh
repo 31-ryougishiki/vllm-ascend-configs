@@ -1,15 +1,32 @@
 #!/usr/bin/env bash
-if [[ $# != 7 ]]; then
-    echo "用法：bash $0 <NPU 列表> <API 端口> <DP size> <DP rank> <DP 主节点通信 IPv4> <DP RPC 端口> <TP size>" >&2
-    exit 2
-fi
-route_target=$5
-source "$(dirname "${BASH_SOURCE[0]}")/../common_env.sh"
+
+nic_name=自动获取
+local_ip=自动获取
+
+unset HCCL_INTRA_ROCE_ENABLE
+export HCCL_IF_IP="$local_ip"
+export GLOO_SOCKET_IFNAME="$nic_name"
+export TP_SOCKET_IFNAME="$nic_name"
+export HCCL_SOCKET_IFNAME="$nic_name"
+export HCCL_DFS_CONFIG="task_exception:off,inconsistent_check:off"
+export HCCL_ALGO=level0:fullmesh
+export VLLM_RPC_TIMEOUT=3600000
+export VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=30000
+export HCCL_EXEC_TIMEOUT=1800
+export HCCL_CONNECT_TIMEOUT=1800
+export OMP_PROC_BIND=false
+export OMP_NUM_THREADS=10
+export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
+export TASK_QUEUE_ENABLE=1
+export VLLM_USE_FASTOKENS=1
+export VLLM_DISABLE_COMPILE_CACHE=1
+export VLLM_USE_V2_MODEL_RUNNER=1
+export ASCEND_LOCAL_COMM_RES='{"version":"1.3"}'
 export HCCL_BUFFSIZE=900
 export VLLM_ASCEND_DP_ALLREDUCE_ON_NPU=1
 export ASCEND_RT_VISIBLE_DEVICES="$1"
 
-exec vllm serve /mnt/share/w00936111/weights/GLM-5.3-0day-W8A8-MXFP8-A5 \
+vllm serve /mnt/share/w00936111/weights/GLM-5.3-0day-W8A8-MXFP8-A5 \
     --host 0.0.0.0 \
     --port "$2" \
     --data-parallel-size "$3" \
