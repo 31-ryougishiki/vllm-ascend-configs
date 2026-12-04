@@ -46,9 +46,9 @@ exec vllm serve "$MODEL_PATH" \
   --enable-prefix-caching \
   --seed 1024 \
   --served-model-name glm \
-  --max-model-len 4096 \
-  --max-num-batched-tokens 2048 \
-  --max-num-seqs 4 \
+  --max-model-len 200000 \
+  --max-num-batched-tokens 8192 \
+  --max-num-seqs 64 \
   --gpu-memory-utilization 0.92 \
   --trust-remote-code \
   --async-scheduling \

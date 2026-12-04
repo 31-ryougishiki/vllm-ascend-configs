@@ -13,7 +13,7 @@ python glm53-tools/examples/glm53_a2/prepare_checkpoint.py /models/GLM-5.3-w8a8c
 python -c 'import json; c=json.load(open("/models/glm53-8l/config.json")); print(c["num_hidden_layers"], c["num_nextn_predict_layers"], c.get("indexer_types"))'
 ~~~
 
-默认应为 8 层、0 个 next-token prediction 层。上游的 PP4 层划分、跨机 rendezvous 和 MTP 参数已移除。单机调试起点是 4096 上下文、2048 batch tokens、4 sequences、eager；保留上游的 0.92 显存比例。单机 P 在 TP1 下存在复制权重，实际显存以各 rank 的加载记录为准。
+默认应为 8 层、0 个 next-token prediction 层。上游的 PP4 层划分、跨机 rendezvous 和 MTP 参数已移除。两份 P 脚本沿用官方 P 的调度配置：`--max-model-len 200000`、`--max-num-batched-tokens 8192`、`--max-num-seqs 64`，并沿用 eager 模式和 0.92 显存比例。单机 P 在 TP1 下存在复制权重，实际显存以各 rank 的加载记录为准。
 
 ## 启动 P 并验收
 
@@ -39,6 +39,10 @@ curl --noproxy '*' -fsS http://127.0.0.1:8077/v1/completions \
 ~~~
 
 记录 8 个 worker 的 PCP rank、各卡峰值显存、模型 ID、首个请求状态和返回的 kv_transfer_params。只有模型列表可访问时，标为「服务就绪」；请求成功且有有效交接元数据时，可标为「P 侧已验证」。
+
+## 验证目标层的算子表现
+
+接入候选算子后，用同一份减层权重分别运行原生实现和候选实现。两次回放同一批业务请求，固定输入长度、并发与到达顺序，保持前缀缓存命中条件一致。8192 是一次调度的 token 预算上限，每次实际调度量取决于请求和缓存状态。在同一层、同一 PCP rank 记录本轮实际 token 数、算子输入 shape、dtype、布局及 kernel 耗时；MoE 再记录本地各专家的 token 数。按相同输入形状比较输出误差和耗时。上面的短请求只验服务就绪。
 
 ## 与 D 联调时的配置
 
