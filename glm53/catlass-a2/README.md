@@ -109,4 +109,19 @@ Mooncake 的 P/D 交接、HCCL 集体通信、HTTP 代理和关闭的 MTP 不作
 
 ## 验收结果
 
-每份回报包括环境和提交、实际卡号及数量、复现命令、样例通过数/跳过数、最小/典型/边界形状、误差指标、原生与候选 p50/p95、workspace、补丁和产物路径。给出独立的样例状态、单算子适配状态和性能结论；性能使用同义实现、相同 dtype、相同的局部 shape。空组、错误页映射、量化 scale 或形状不符时先定位正确性。
+先列出实际调用的设备实现及版本。只有一个实现时，提交它的正确性和 p50/p95（µs），对比项填“待测”，注明缺少原生调用或候选适配。对于已分派的开发任务，单侧基线是阶段结果，候选开发和对比仍待完成。已有 CATLASS 样例若与目标原生算子功能、输入语义和输出精度一致，可以直接充当候选；CPU golden 只负责验准。
+
+| 项目 | 记录方式 |
+| --- | --- |
+| 单侧时延 | 每个 shape 同一 stream 预热 10 次，至少 30 个设备侧计时样本，报告样本数和 p50/p95。单次 profiler 记录只用于归因。 |
+| 双侧对比 | 同一设备、同一输入、同一输出 dtype，分别报告 kernel 时延和含必要适配的调用时延。两侧通过精度验证后，按相同边界计算加速比。 |
+| Workspace | 在 Host 已有 workspace 查询或临时缓冲申请处记录字节数及来源，每个 shape 在计时区外打印一次。接口返回 0 时报告“请求 0 B”；未暴露或未测量时写原因。该数值不代表整卡峰值显存。 |
+| 格式转换 | 按实际路径记录源/目标 layout 和耗时。权重一次性预打包单列，每次调用的转换同时计入调用总耗时。路径无需转换时注明输入布局；转换融合在 kernel 内时注明已包含、不可单独计时。 |
+
+例如样例 07 的 Host 已经执行 `size_t sizeWorkspace = matmulOp.GetWorkspaceSize(arguments);`。可在该行后添加以下日志，复用已有返回值。重新构建并运行原 shape，连同 shape、提交号和插桩 diff 保存输出。[固定版本样例源码](https://gitcode.com/cann/catlass/blob/66a1c3e3dd02913e29399c0a06cb77c59c164100/examples/07_grouped_matmul_slice_m_per_token_dequant_moe/grouped_matmul_slice_m_per_token_dequant_moe.cpp)
+
+~~~cpp
+std::cout << "workspace_bytes=" << sizeWorkspace << '\n';
+~~~
+
+每份回报附环境和提交、实际卡数、复现命令、通过/跳过的用例、输入规格、误差、日志及补丁路径。分别填写样例验证、适配开发和性能对比的状态。
