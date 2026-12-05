@@ -8,7 +8,7 @@ ModelSphere 在单机 8 卡昇腾 910B4-1 上测试了基线和优化配置。�
 |---|---|
 | 模型与权重 | `Eco-Tech/GLM-5.3-Flash-w8a8`，W8A8 量化 |
 | 推理框架 | vLLM-Ascend，两套配置使用同一镜像 `quay.io/ascend/vllm-ascend@sha256:7859b75177884252d2b703eff727831ccab4e33a8bde0a9b4ac7563facc98b33` |
-| 硬件与并行方式 | 单机 8 × 昇腾 910B4-1，TP=8、DP=1，启用专家并行 |
+| 硬件与并行方式 | 单机 8 × 昇腾 910B4-1，TP=8、DP=1，启用专家并行。[910B4 硬件规格](../../../../../hardware/ascend-910b4/README.md) |
 | 工作负载 | BFCL V4，`bfcl-v4-multi-turn-long-context-v1`，固定 50 道多轮工具调用题 |
 | 达标门槛（配套报告口径） | 准确率 ≥ 38%，首 token 延迟中位数 ≤ 20 秒，单请求输出速度 ≥ 10 token/秒，请求可用率 ≥ 99% |
 
