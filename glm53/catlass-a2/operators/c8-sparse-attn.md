@@ -4,6 +4,8 @@
 
 ## A2 基线
 
+针对现场 Q [1024, 64, 576]、top-k 2048 和 1563 列页表，个人分支已提供候选内核、独立精度参考和同卡计时脚本。[A2 单算子复现与结果回填](kv-quant-sparse-flash-attention-prefill.md)
+
 使用已装好匹配 vLLM、torch_npu、vllm_ascend 原生扩展和测试依赖的 A2 容器。选择空闲卡。若从已构建的同 revision 源码树运行，可直接进入该树；新 checkout 需要能加载与该源码匹配的原生扩展。先确认编译版本和 pytest 项目依赖，保留上游设备标记与 skip 原因。
 
 ~~~bash
