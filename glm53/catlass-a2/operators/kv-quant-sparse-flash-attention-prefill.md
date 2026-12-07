@@ -40,6 +40,7 @@ CATLASS 的 A2 MLA 样例将 QK、在线 softmax、PV、输出重缩放分块流
 set -euo pipefail
 export ASCEND_RT_VISIBLE_DEVICES="${TEST_NPU:-0}"
 WORK=$(mktemp -d)
+printf '本轮测试目录 %s\n' "$WORK"
 git clone --branch perf/a2-qsfa-gather https://github.com/31-ryougishiki/vllm-ascend.git "$WORK/src"
 cd "$WORK/src"
 git checkout --detach 91750fa70b08ffd849be0a6d9dbf755edc03fbcf
@@ -55,10 +56,10 @@ python -c 'import torch, torch_npu; from vllm_ascend.utils import enable_custom_
 ```bash
 BENCH=benchmarks/benchmark_a2_kv_quant_sparse_flash_attention.py
 # 3126 个物理页，保留 [2, 1563] 页表。先验常规输入，再验四个有效 top-k 长度 127/257/511/1025。
-python "$BENCH" --case compact --warmup 1 --iters 2 | tee "$WORK/compact.log"
-python "$BENCH" --case tail --warmup 1 --iters 2 | tee "$WORK/tail.log"
+python "$BENCH" --case compact --warmup 1 --iters 2 2>&1 | tee "$WORK/compact.log"
+python "$BENCH" --case tail --warmup 1 --iters 2 2>&1 | tee "$WORK/tail.log"
 # 正式比较使用现场所有张量形状。若已知 Q dtype 或 scale，请在三条命令中一致设置。
-python "$BENCH" --case profile --impl both --warmup 10 --iters 30 | tee "$WORK/profile.log"
+python "$BENCH" --case profile --impl both --warmup 10 --iters 30 2>&1 | tee "$WORK/profile.log"
 ```
 
 脚本先在相同输入上逐元素比较两种设备输出，并对第 0、511、512、1023 行的所有头做独立参考校验。参考实现按逻辑 token 查页表、解包四组 scale、将反量化值舍入到 Q dtype，再用 CPU FP32 计算 softmax(QKᵀ × scale)V。输出须形状与 dtype 正确、全量 A/B 无非有限值、超限数为零。BF16 沿用上游随机测试的 atol=0.06、rtol=0.0078125；FP16 合成随机输入采用 atol=0.01、rtol=0.005。任一校验失败会打印标签、最大绝对误差、超限元素数并以非零状态退出。[上游 C8 数值用例](https://github.com/vllm-project/vllm-ascend/blob/08098d0e7776961b1c9a831d2505e3201440c44c/tests/e2e/nightly/single_node/ops/singlecard_ops/test_kv_quant_sparse_flash_attention_vllm.py)
@@ -90,4 +91,51 @@ find "$WORK" -name 'op_summary*.csv'
 | 同卡 CANN | 待测 | 待测 | 待测 | 待测 | 待测 | 待测 |
 | 同卡候选 | 待测 | 待测 | 待测 | 待测 | 待测 | 待测 |
 
-回传 `compact.log`、`tail.log`、`profile.log`、两份 op_summary，以及卡型、容器、驱动、CANN/torch_npu 版本和实际命令。若构建失败，回传 `build.log` 的首个编译错误即可。
+## 如何回传数据以继续优化
+
+**首轮跑通后，把下面生成的压缩包直接附在当前聊天，写一句「这是 A2 单算子第 1 轮，请继续优化」即可。** 如果暂时只能贴文字，贴 `profile.log` 中以 `{` 开头的全部 JSON 行，再附代码提交号和环境版本。它们包含运行参数、三组精度检查、两版的逐次耗时及 p50/p95，足以先判断精度和收益。可用 `grep '^{' "$WORK/profile.log"` 提取。
+
+| 运行到哪一步 | 请提供的数据 | 下一轮如何使用 |
+| --- | --- | --- |
+| 编译、加载或运行中断 | 实际执行的命令、代码提交号、环境版本，以及首个报错的上下文或完整 traceback。编译失败发 `build.log`，用例失败发对应的 `compact.log`、`tail.log` 或 `profile.log` | 先复现最早失败的步骤；OOM 时结合卡容量、空闲显存和失败的 case 判断分配位置 |
+| 精度检查失败 | 发失败用例的完整日志，包括 case、seed、dtype、scale、`check`、`max_abs_error`、`failures` 和容差。默认参数也可用原命令还原 | 区分 CANN 对 FP32、候选对 FP32、候选对 CANN 三种差异；若仅 tail 失败，优先定位有效 top-k 边界、掩码和页地址 |
+| 精度通过，已测性能 | 发三个用例日志，以及同一张卡上 CANN、候选各自的原始 `op_summary*.csv`（保留表头、列单位和采集目录）。注明计时期间是否有其它负载 | 用同组逐次样本看收益和抖动，再用两版核名、Task Duration 及 AIC/AIV 流水数据决定下一组对照实验 |
+| 合成测试与现场 4.0479 ms 差距大 | 补现场目标算子的原始 CSV 表头和对应行。若能读取元数据，再附 Q dtype、scale、两个请求的 Q 累计结束位置、各自 KV 长度，以及各请求每行有效 top-k 数和触达逻辑页数的 min/p50/max | 按真实长度、尾部和页访问分布调整复现用例，再比较页表复用与搬运开销 |
+
+**打包命令**可在任一个阶段运行。沿用前面的 `WORK`；若重新开了 shell，先把 `WORK` 设为构建时打印的测试目录，并激活同一 Python 环境。仅在编译失败时，在下面的命令前运行 `export INCLUDE_BUILD_LOG=1`。
+
+```bash
+(
+  cd "${WORK:?请将 WORK 设为本轮测试目录}" || exit 1
+  {
+    git -C src rev-parse HEAD
+    python --version
+    python -m pip list --format=freeze | grep -Ei '^(torch|torch[-_]npu|vllm|vllm[-_]ascend)==' || true
+    if [ -f "${ASCEND_HOME_PATH:-/usr/local/Ascend/ascend-toolkit/latest}/version.cfg" ]; then
+      cat "${ASCEND_HOME_PATH:-/usr/local/Ascend/ascend-toolkit/latest}/version.cfg"
+    fi
+  } > versions.txt
+  files=(versions.txt)
+  for log in npu.txt compact.log tail.log profile.log; do
+    if [ -f "$log" ]; then files+=("$log"); fi
+  done
+  if [ "${INCLUDE_BUILD_LOG:-0}" = 1 ] && [ -f build.log ]; then files+=(build.log); fi
+  for dir in msprof-cann msprof-candidate; do
+    if [ -d "$dir" ]; then
+      while IFS= read -r -d '' csv; do files+=("$csv"); done < <(find "$dir" -type f -name 'op_summary*.csv' -print0)
+    fi
+  done
+  tar -czf a2-qsfa-results.tar.gz "${files[@]}"
+  tar -tzf a2-qsfa-results.tar.gz
+  printf '请上传 %s/a2-qsfa-results.tar.gz\n' "$PWD"
+)
+```
+
+随包消息可以直接复制下面四行。已由日志记录的参数只需注明「按文档默认」。后续每轮沿用同一张卡、相同输入和计时参数，在新测试目录保存对应提交的结果，便于逐版比较。
+
+```text
+A2 单算子第 __ 轮，请继续优化。提交号 __（或见 versions.txt）。
+环境：卡型 __，驱动 __，CANN __，容器镜像/tag __，同卡其它负载 __。
+命令：按文档默认 / 实际改动 __。数据来源：合成 profile / 现场 trace。
+结果：全部通过 / 首个失败用例或步骤 __；附件或日志链接 __。
+```
