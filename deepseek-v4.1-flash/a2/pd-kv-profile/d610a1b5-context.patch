@@ -1,0 +1,41 @@
+--- a/vllm_ascend/envs.py
++++ b/vllm_ascend/envs.py
+@@ -90,6 +90,13 @@
+     # Control the aclrtMemcpyBatchAsync compile path for KV cache offloading.
+     # "1": force enable, "0": force disable, None: auto-detect from CANN headers.
+     "VLLM_ASCEND_ENABLE_BATCH_MEMCPY": lambda: os.getenv("VLLM_ASCEND_ENABLE_BATCH_MEMCPY", None),
++    # Non-sensitive diagnostics shared at process startup by the standalone PD proxy,
++    # SDK probes, and vLLM workers. Probes and the proxy have no VllmConfig.
++    # Set 1 to emit host-clock KV stage timings at INFO; 0 (default) uses DEBUG.
++    "VLLM_ASCEND_KV_STAGE_TIMING": lambda: _bool_env("VLLM_ASCEND_KV_STAGE_TIMING", False),
++    # Non-sensitive request-ID prefix for selected worker batch spans. Any nonempty
++    # string selects matching request IDs; the default empty string disables selection.
++    "VLLM_ASCEND_KV_TRACE_PREFIX": lambda: os.getenv("VLLM_ASCEND_KV_TRACE_PREFIX", ""),
+ }
+
+ # end-env-vars-definition
+--- a/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py
++++ b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py
+@@ -22,6 +22,7 @@
+     UniformTypeKVCacheSpecs,
+     get_group_layout,
+ )
++from vllm_ascend.distributed.kv_transfer import stage_timing
+ from vllm_ascend.distributed.kv_transfer.kv_pool.ascend_store.backend import (
+     resolve_backend,
+ )
+@@ -296,7 +297,14 @@
+         # it drops a local sub-block tail only if the remote hit strictly
+         # extends it.
+
++        begin = stage_timing.start()
+         lookup_result = self._lookup_external_hit_tokens(request, num_computed_tokens)
++        stage_timing.finish(
++            begin,
++            "scheduler.pool_lookup",
++            request_id=request.request_id,
++            hit_tokens=lookup_result.hit_length if lookup_result else 0,
++        )
+         if lookup_result is None or not lookup_result.hit_length:
+             return 0, False
+         num_external_hit_tokens = lookup_result.hit_length
