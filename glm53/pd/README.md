@@ -15,4 +15,4 @@
 
 ## GLM-5.3 · Atlas A3
 
-- [W8A8C8 P/D 原始配置与 HiSparse 最小改动版，1048576 和 135000 两组](a3/README.md)
+- [W8A8C8 P/D 原始配置与 HiSparse 最小改动版，1m 和 128k 两组](a3/README.md)

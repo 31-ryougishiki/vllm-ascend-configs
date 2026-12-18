@@ -5,7 +5,7 @@
 | 最大长度 | 原始脚本 | HiSparse 脚本 | P 端 | D 端 | 每个 D 副本的 Host 池 |
 | --- | --- | --- | --- | --- | --- |
 | 1048576 | [P](1m/original/prefill.sh) · [D](1m/original/decode.sh) | [P](1m/hisparse/prefill.sh) · [D](1m/hisparse/decode.sh) | PP2、PCP16、DCP16、TP1，Eager | TP8、DP4，DCP8 改为 1，关闭前缀缓存 | 56 GiB |
-| 135000 | [P](135000/original/prefill.sh) · [D](135000/original/decode.sh) | [P](135000/hisparse/prefill.sh) · [D](135000/hisparse/decode.sh) | PP2、PCP16、TP1，FULL_AND_PIECEWISE | TP2、DP16，沿用默认 DCP1，开启前缀缓存 | 16 GiB |
+| 135000 | [P](128k/original/prefill.sh) · [D](128k/original/decode.sh) | [P](128k/hisparse/prefill.sh) · [D](128k/hisparse/decode.sh) | PP2、PCP16、TP1，FULL_AND_PIECEWISE | TP2、DP16，沿用默认 DCP1，开启前缀缓存 | 16 GiB |
 
 ## 相对原始脚本的改动
 
@@ -16,7 +16,7 @@
 
 ## 使用与容量
 
-通过 Bash 执行。提前设置 `LOCAL_IP`、`NIC_NAME`，沿用平台原有的六个参数。P 的第 4 至 6 位为节点 rank、P 主节点地址和端口，D 对应 DP rank、DP 协调地址和 RPC 端口。135000 组沿用原文，无 shebang，请用 `bash 脚本路径 ...`。流量继续走 P-first Pull 代理。
+通过 Bash 执行。提前设置 `LOCAL_IP`、`NIC_NAME`，沿用平台原有的六个参数。P 的第 4 至 6 位为节点 rank、P 主节点地址和端口，D 对应 DP rank、DP 协调地址和 RPC 端口。128k 组沿用原文，无 shebang，请用 `bash 脚本路径 ...`。流量继续走 P-first Pull 代理。
 
 1M 组 P 依赖 `/etc/profile.d/purep-r220.sh`，D 依赖 `/tmp/c06677a4-three-pr-20261205/` 下的 QSFA 和 MLA 算子库。任一库缺失时原有检查会以 71 退出。该目录和 profile 由现场提供。两组 HiSparse 环境均需支持 A3 的 arch22 算子、MemFabric Offload/Trans 和所选链路，核实镜像中的 A3 AccOffload 扩展以及设备 RDMA 可用性。
 
