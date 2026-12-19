@@ -38,7 +38,7 @@ D 端只分配本地 HiSparse 池。PD 分离模式不能把 AscendStore、HiSpa
 | `$5` | P0 主节点业务 IP | D0 协调业务 IP |
 | `$6` | 两台 P 共用 master 端口，如 29500 | 16 个 D 副本共用 RPC 端口，如 29566 |
 
-P0 和 P1 合起来处理一个请求。`prefill.sh` 保留平台基线的 `--api-server-count 8`。若平台不处理 P1 的 headless 启动，P1 单独将这一项替换成 `--headless`。本目录附有 [prefill-p1.sh](prefill-p1.sh) 供此情况直接使用，仅此一项不同。P0 始终用 `prefill.sh`。代理只登记 P0。
+极光平台给 P0 和 P1 下发同一份 `prefill.sh`，通过 `$4` 分别传入节点 rank 0 和 1。两台 P 共同处理一个请求，代理只登记 P0。D0 和 D1 的全部副本共用 `decode.sh`，通过 `$4` 区分全局 DP rank。
 
 D 端每台机器的第 i 个副本使用卡 `2i,2i+1` 和端口 `8200+i`，i 从 0 到 7。D0 的全局 rank 为 i，D1 为 8+i。用对应实例的实际端口替换下方示例。预留 Mooncake 握手与控制端口 P 30000–30032、D 30200–30247，以及现场 HCCL 和 MemFabric 数据通道。
 
